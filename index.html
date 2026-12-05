@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WPL Offroad 4x4 — Rear View Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #141a12;
+    font-family: 'Courier New', Courier, monospace;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* HUD */
+  #hud {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .hud-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .panel {
+    background: rgba(18, 22, 16, 0.85);
+    border: 2px solid #7c8b6e;
+    color: #e8ecd8;
+    padding: 5px 9px;
+    font-size: 13px;
+    font-weight: bold;
+    text-shadow: 1px 1px 0 #000;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.6);
+  }
+  .btn {
+    pointer-events: auto;
+    background: #2b3526;
+    border: 2px solid #9ab086;
+    color: #f0f5e1;
+    padding: 5px 9px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    text-shadow: 1px 1px 0 #000;
+    box-shadow: 2px 2px 0 #000;
+  }
+  .btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 #000; }
+  .btn.active { background: #4a6b36; border-color: #c5e8a5; }
+  .btn.warn { background: #6b3c1e; border-color: #e8a568; }
+
+  #fuel-bar-wrap {
+    display: inline-block;
+    width: 72px;
+    height: 10px;
+    background: #1a1a1a;
+    border: 1px solid #888;
+    vertical-align: middle;
+    margin-left: 4px;
+  }
+  #fuel-bar {
+    height: 100%;
+    width: 100%;
+    background: #58b847;
+    transition: width 0.1s;
+  }
+
+  #status-banner {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(25, 18, 12, 0.88);
+    border: 2px solid #e09f48;
+    color: #ffd48a;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: bold;
+    display: none;
+    z-index: 11;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  /* Garage / Vehicle Select Modal */
+  #garage-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 14, 9, 0.92);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    color: #eef4df;
+  }
+  #garage-box {
+    background: #1d2419;
+    border: 3px solid #9ab086;
+    box-shadow: 6px 6px 0 #000;
+    max-width: 780px;
+    width: 100%;
+    padding: 16px;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  #garage-title {
+    font-size: 20px;
+    text-align: center;
+    margin-bottom: 12px;
+    color: #d6f0b8;
+    text-shadow: 2px 2px 0 #000;
+    letter-spacing: 1px;
+  }
+  #car-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .car-card {
+    background: #263021;
+    border: 2px solid #67785a;
+    padding: 10px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .car-card.selected {
+    border-color: #d5ff9e;
+    background: #33422b;
+    box-shadow: 0 0 0 2px #d5ff9e;
+  }
+  .car-card canvas {
+    width: 140px;
+    height: 110px;
+    background: #171d14;
+    border: 2px solid #495640;
+    margin-bottom: 8px;
+  }
+  .car-name {
+    font-size: 15px;
+    font-weight: bold;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+  .car-desc {
+    font-size: 11px;
+    color: #c2cfb8;
+    margin-bottom: 8px;
+    min-height: 28px;
+  }
+  .stat-row {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    margin-top: 3px;
+    align-items: center;
+  }
+  .stat-bar {
+    width: 90px;
+    height: 7px;
+    background: #121710;
+    border: 1px solid #6b7d5e;
+  }
+  .stat-fill {
+    height: 100%;
+    background: #8fd158;
+  }
+  #start-drive-btn {
+    width: 100%;
+    padding: 12px;
+    font-size: 16px;
+    background: #487330;
+    border: 3px solid #c9f29b;
+    color: #fff;
+    font-family: inherit;
+    font-weight: bold;
+    cursor: pointer;
+    text-shadow: 2px 2px 0 #000;
+  }
+  #start-drive-btn:active { transform: translateY(2px); }
+
+  /* Touch Controls for Mobile & Tablet */
+  #touch-controls {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .touch-cluster {
+    display: flex;
+    gap: 10px;
+    pointer-events: auto;
+  }
+  .t-btn {
+    width: 68px;
+    height: 68px;
+    background: rgba(24, 30, 21, 0.72);
+    border: 3px solid rgba(173, 199, 152, 0.85);
+    color: #f3f8e8;
+    font-family: inherit;
+    font-size: 22px;
+    font-weight: bold;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    box-shadow: 3px 3px 0 rgba(0,0,0,0.65);
+    touch-action: none;
+  }
+  .t-btn span {
+    font-size: 10px;
+    margin-top: 2px;
+    color: #c7d9b6;
+  }
+  .t-btn.pressed {
+    background: rgba(86, 133, 60, 0.88);
+    border-color: #e2ffbe;
+    transform: translate(2px, 2px);
+  }
+  .t-btn.gas { border-color: #8ee06c; height: 76px; width: 72px; }
+  .t-btn.brake { border-color: #e07c6c; height: 68px; width: 66px; }
+
+  @media (max-width: 600px) {
+    .panel { font-size: 11px; padding: 4px 6px; }
+    .btn { font-size: 11px; padding: 4px 6px; }
+    .t-btn { width: 60px; height: 60px; font-size: 19px; }
+    .t-btn.gas { width: 66px; height: 70px; }
+    .t-btn.brake { width: 58px; height: 60px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="hud-group">
+    <div class="panel" id="car-label">WPL B-1</div>
+    <div class="panel">ДИСТ: <span id="dist-val">0</span> м</div>
+    <div class="panel">СКР: <span id="spd-val">0</span> км/ч</div>
+    <div class="panel">ТОПЛ:<div id="fuel-bar-wrap"><div id="fuel-bar"></div></div></div>
+  </div>
+  <div class="hud-group">
+    <button class="btn" id="btn-garage">ГАРАЖ [C]</button>
+    <button class="btn" id="btn-gear">4WD ВЫС [G]</button>
+    <button class="btn active" id="btn-lights">ФАРЫ [L]</button>
+    <button class="btn active" id="btn-sound">ЗВУК [M]</button>
+    <button class="btn active" id="btn-music">МУЗЫКА</button>
+    <button class="btn" id="btn-reset">СБРОС [R]</button>
+  </div>
+</div>
+
+<div id="status-banner"></div>
+
+<div id="garage-modal">
+  <div id="garage-box">
+    <div id="garage-title">ГАРАЖ 4x4 — ВЫБОР ВНЕДОРОЖНИКА</div>
+    <div id="car-grid"></div>
+    <button id="start-drive-btn">ВЫЕХАТЬ НА ТРАССУ</button>
+  </div>
+</div>
+
+<div id="touch-controls">
+  <div class="touch-cluster">
+    <button class="t-btn" id="tc-left">◀<span>ВЛЕВО</span></button>
+    <button class="t-btn" id="tc-right">▶<span>ВПРАВО</span></button>
+  </div>
+  <div class="touch-cluster">
+    <button class="t-btn brake" id="tc-brake">▼<span>ТОРМОЗ</span></button>
+    <button class="t-btn gas" id="tc-gas">▲<span>ГАЗ</span></button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  // Pixel grid scale
+  let W = 320, H = 200;
+  function resize() {
+    const aspect = window.innerWidth / window.innerHeight;
+    H = 220;
+    W = Math.max(240, Math.round(H * aspect));
+    canvas.width = W;
+    canvas.height = H;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Vehicles database
+  const VEHICLES = [
+    {
+      id: 'wpl_b1',
+      name: 'WPL B-1 M35',
+      desc: 'Армейский грузовик 4x4. Отличная тяга на пониженной и высокий клиренс.',
+      bodyColor: '#c9b37e',
+      bodyShade: '#9e8a5b',
+      bodyLight: '#e3cfa1',
+      trimColor: '#232622',
+      wheelColor: '#d1be8c',
+      cabinType: 'truck',
+      badge: 'WPL',
+      topSpeed: 58,
+      power: 46,
+      swampGrip: 0.78,
+      clearance: 1.05,
+      stats: { speed: 65, power: 85, swamp: 80 }
+    },
+    {
+      id: 'uaz_hunter',
+      name: 'УАЗ-469 «БОБИК»',
+      desc: 'Классический командирский внедорожник. Легко маневрирует между валунами.',
+      bodyColor: '#4c633b',
+      bodyShade: '#344528',
+      bodyLight: '#678252',
+      trimColor: '#1d211b',
+      wheelColor: '#3a4235',
+      cabinType: 'suv',
+      badge: '469',
+      topSpeed: 68,
+      power: 42,
+      swampGrip: 0.72,
+      clearance: 0.95,
+      stats: { speed: 82, power: 75, swamp: 74 }
+    },
+    {
+      id: 'ural_mud',
+      name: 'УРАЛ «БОЛОТОХОД»',
+      desc: 'Тяжелый вездеход на огромных колесах. Практически не вязнет в трясине.',
+      bodyColor: '#b55635',
+      bodyShade: '#823b22',
+      bodyLight: '#d4714e',
+      trimColor: '#1f1d1c',
+      wheelColor: '#4a4a4a',
+      cabinType: 'heavy',
+      badge: '6x6',
+      topSpeed: 50,
+      power: 56,
+      swampGrip: 0.92,
+      clearance: 1.25,
+      stats: { speed: 55, power: 96, swamp: 95 }
+    }
+  ];
+
+  let selectedVehicle = VEHICLES[0];
+
+  // Input state
+  const keys = { left: false, right: false, up: false, down: false };
+  const keyMap = {
+    ArrowLeft: 'left', KeyA: 'left',
+    ArrowRight: 'right', KeyD: 'right',
+    ArrowUp: 'up', KeyW: 'up',
+    ArrowDown: 'down', KeyS: 'down'
+  };
+
+  window.addEventListener('keydown', (e) => {
+    initAudio();
+    if (keyMap[e.code]) {
+      keys[keyMap[e.code]] = true;
+      e.preventDefault();
+    }
+    if (e.code === 'KeyG') toggleGear();
+    if (e.code === 'KeyL') toggleLights();
+    if (e.code === 'KeyM') toggleSound();
+    if (e.code === 'KeyR') resetGame();
+    if (e.code === 'KeyC') openGarage();
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (keyMap[e.code]) {
+      keys[keyMap[e.code]] = false;
+      e.preventDefault();
+    }
+  });
+
+  // Touch controls binding
+  function bindTouch(id, prop) {
+    const el = document.getElementById(id);
+    const start = (e) => {
+      e.preventDefault();
+      initAudio();
+      keys[prop] = true;
+      el.classList.add('pressed');
+    };
+    const end = (e) => {
+      e.preventDefault();
+      keys[prop] = false;
+      el.classList.remove('pressed');
+    };
+    el.addEventListener('touchstart', start, { passive: false });
+    el.addEventListener('touchend', end, { passive: false });
+    el.addEventListener('touchcancel', end, { passive: false });
+    el.addEventListener('mousedown', start);
+    el.addEventListener('mouseup', end);
+    el.addEventListener('mouseleave', end);
+  }
+  bindTouch('tc-left', 'left');
+  bindTouch('tc-right', 'right');
+  bindTouch('tc-gas', 'up');
+  bindTouch('tc-brake', 'down');
+
+  // Audio System (Tractor Diesel + 36s+ Chiptune Music + SFX)
+  let audioCtx = null;
+  let soundEnabled = true;
+  let musicEnabled = true;
+  let engineGain = null;
+  let engineOsc1 = null;
+  let engineOsc2 = null;
+  let lfoOsc = null;
+  let musicTimer = null;
+  let musicStep = 0;
+
+  function initAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+
+    // Tractor diesel engine synthesis
+    engineOsc1 = audioCtx.createOscillator();
+    engineOsc2 = audioCtx.createOscillator();
+    lfoOsc = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+    engineGain = audioCtx.createGain();
+
+    engineOsc1.type = 'sawtooth';
+    engineOsc2.type = 'triangle';
+    lfoOsc.type = 'square';
+
+    engineOsc1.frequency.value = 28;
+    engineOsc2.frequency.value = 14;
+    lfoOsc.frequency.value = 9; // tractor chug rate
+
+    lfoGain.gain.value = 14;
+    filter.type = 'lowpass';
+    filter.frequency.value = 190;
+    filter.Q.value = 3.5;
+
+    engineGain.gain.value = 0.0;
+
+    lfoOsc.connect(lfoGain);
+    lfoGain.connect(engineOsc1.frequency);
+    engineOsc1.connect(filter);
+    engineOsc2.connect(filter);
+    filter.connect(engineGain);
+    engineGain.connect(audioCtx.destination);
+
+    engineOsc1.start();
+    engineOsc2.start();
+    lfoOsc.start();
+
+    startMusicLoop();
+  }
+
+  // 128-step (38.4 seconds at 0.3s/step) 8-bit chiptune loop
+  const MELODY = [
+    261.6, 0, 329.6, 392.0, 523.3, 0, 392.0, 329.6,
+    293.7, 0, 349.2, 440.0, 587.3, 0, 440.0, 349.2,
+    261.6, 329.6, 392.0, 493.9, 523.3, 493.9, 392.0, 329.6,
+    293.7, 349.2, 392.0, 329.6, 261.6, 0, 261.6, 0,
+
+    392.0, 0, 440.0, 493.9, 523.3, 0, 587.3, 523.3,
+    493.9, 0, 440.0, 392.0, 440.0, 0, 349.2, 0,
+    392.0, 0, 440.0, 493.9, 523.3, 587.3, 659.3, 587.3,
+    523.3, 493.9, 440.0, 392.0, 329.6, 0, 392.0, 0,
+
+    220.0, 0, 261.6, 329.6, 440.0, 0, 392.0, 329.6,
+    196.0, 0, 246.9, 293.7, 392.0, 0, 349.2, 293.7,
+    174.6, 0, 220.0, 261.6, 349.2, 0, 329.6, 261.6,
+    196.0, 246.9, 293.7, 349.2, 392.0, 0, 392.0, 0,
+
+    523.3, 493.9, 440.0, 392.0, 349.2, 329.6, 293.7, 261.6,
+    293.7, 329.6, 349.2, 392.0, 440.0, 0, 392.0, 0,
+    329.6, 392.0, 523.3, 0, 493.9, 392.0, 329.6, 0,
+    293.7, 349.2, 329.6, 293.7, 261.6, 0, 0, 0
+  ];
+
+  const BASS = [
+    130.8, 130.8, 196.0, 196.0, 130.8, 130.8, 196.0, 196.0,
+    146.8, 146.8, 220.0, 220.0, 146.8, 146.8, 220.0, 220.0,
+    130.8, 130.8, 164.8, 164.8, 196.0, 196.0, 164.8, 164.8,
+    146.8, 146.8, 196.0, 196.0, 130.8, 196.0, 130.8, 0
+  ];
+
+  function playNote(freq, dur, type, vol) {
+    if (!audioCtx || !soundEnabled || !musicEnabled || freq <= 0) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur);
+  }
+
+  function startMusicLoop() {
+    if (musicTimer) clearInterval(musicTimer);
+    musicTimer = setInterval(() => {
+      if (!audioCtx || audioCtx.state !== 'running' || !soundEnabled || !musicEnabled) return;
+      const mFreq = MELODY[musicStep % MELODY.length];
+      const bFreq = BASS[musicStep % BASS.length];
+      playNote(mFreq, 0.24, 'square', 0.022);
+      playNote(bFreq, 0.26, 'triangle', 0.032);
+      musicStep++;
+    }, 300); // 128 * 0.3s = 38.4s full loop
+  }
+
+  function playSfx(type) {
+    if (!audioCtx || !soundEnabled) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    if (type === 'rock') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(95, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.18);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    } else if (type === 'fuel') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(660, now + 0.08);
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    } else if (type === 'gear') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.setValueAtTime(330, now + 0.05);
+      g.gain.setValueAtTime(0.09, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    } else if (type === 'mud') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(140 + Math.random() * 60, now);
+      osc.frequency.exponentialRampToValueAtTime(65, now + 0.12);
+      g.gain.setValueAtTime(0.05, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    }
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  // UI Buttons
+  const btnGear = document.getElementById('btn-gear');
+  const btnLights = document.getElementById('btn-lights');
+  const btnSound = document.getElementById('btn-sound');
+  const btnMusic = document.getElementById('btn-music');
+  const btnReset = document.getElementById('btn-reset');
+  const btnGarage = document.getElementById('btn-garage');
+  const garageModal = document.getElementById('garage-modal');
+
+  let lowGear = false;
+  let lightsOn = true;
+
+  function toggleGear() {
+    initAudio();
+    lowGear = !lowGear;
+    btnGear.textContent = lowGear ? '4WD ПОНИЖ [G]' : '4WD ВЫС [G]';
+    btnGear.classList.toggle('warn', lowGear);
+    playSfx('gear');
+  }
+  function toggleLights() {
+    lightsOn = !lightsOn;
+    btnLights.classList.toggle('active', lightsOn);
+  }
+  function toggleSound() {
+    initAudio();
+    soundEnabled = !soundEnabled;
+    btnSound.classList.toggle('active', soundEnabled);
+    if (!soundEnabled && engineGain) engineGain.gain.value = 0;
+  }
+  function toggleMusic() {
+    initAudio();
+    musicEnabled = !musicEnabled;
+    btnMusic.classList.toggle('active', musicEnabled);
+  }
+  function openGarage() {
+    garageModal.style.display = 'flex';
+  }
+
+  btnGear.addEventListener('click', toggleGear);
+  btnLights.addEventListener('click', toggleLights);
+  btnSound.addEventListener('click', toggleSound);
+  btnMusic.addEventListener('click', toggleMusic);
+  btnReset.addEventListener('click', () => { initAudio(); resetGame(); });
+  btnGarage.addEventListener('click', () => { initAudio(); openGarage(); });
+
+  // Game State
+  let dist = 0;         // meters traveled
+  let speed = 0;        // km/h
+  let truckX = 0;       // -1 .. 1 relative to road center
+  let steerVel = 0;
+  let fuel = 100;
+  let wheelPhase = 0;
+  let bodyBounceL = 0;
+  let bodyBounceR = 0;
+  let bodyRoll = 0;
+  let mudSplatter = 0;
+  let inSwamp = false;
+  let mudSoundTimer = 0;
+  let bannerTimer = 0;
+
+  // World entities along Z (distance in meters)
+  let swamps = [];     // { zStart, zEnd, laneOffset, width }
+  let obstacles = [];  // { z, x, type: 'rock'|'fuel', radius, hit }
+  let trees = [];      // { z, side, xOff, scale }
+  let nextSpawnZ = 25;
+
+  function showBanner(text, duration = 1.6) {
+    const b = document.getElementById('status-banner');
+    b.textContent = text;
+    b.style.display = 'block';
+    bannerTimer = duration;
+  }
+
+  function roadCurveAt(z) {
+    return Math.sin(z * 0.018) * 1.15 + Math.cos(z * 0.0075) * 0.85;
+  }
+
+  function populateWorldUpTo(targetZ) {
+    while (nextSpawnZ < targetZ) {
+      // Trees on both sides
+      trees.push({
+        z: nextSpawnZ + Math.random() * 4,
+        side: -1,
+        xOff: 1.45 + Math.random() * 2.2,
+        scale: 0.8 + Math.random() * 0.5
+      });
+      trees.push({
+        z: nextSpawnZ + Math.random() * 4,
+        side: 1,
+        xOff: 1.45 + Math.random() * 2.2,
+        scale: 0.8 + Math.random() * 0.5
+      });
+
+      // Swamps in perspective
+      if (nextSpawnZ > 35 && Math.random() < 0.14) {
+        const len = 14 + Math.random() * 16;
+        swamps.push({
+          zStart: nextSpawnZ,
+          zEnd: nextSpawnZ + len,
+          laneOffset: (Math.random() - 0.5) * 0.5,
+          width: 0.72 + Math.random() * 0.28
+        });
+        nextSpawnZ += len + 8;
+        continue;
+      }
+
+      // Rocks & Fuel cans
+      const r = Math.random();
+      if (nextSpawnZ > 22 && r < 0.34) {
+        obstacles.push({
+          z: nextSpawnZ,
+          x: (Math.random() - 0.5) * 1.35,
+          type: 'rock',
+          radius: 0.24 + Math.random() * 0.08,
+          hit: false
+        });
+      } else if (r > 0.88) {
+        obstacles.push({
+          z: nextSpawnZ,
+          x: (Math.random() - 0.5) * 1.1,
+          type: 'fuel',
+          radius: 0.22,
+          hit: false
+        });
+      }
+
+      nextSpawnZ += 9 + Math.random() * 7;
+    }
+
+    // Cleanup passed entities
+    swamps = swamps.filter(s => s.zEnd > dist - 10);
+    obstacles = obstacles.filter(o => o.z > dist - 8);
+    trees = trees.filter(t => t.z > dist - 8);
+  }
+
+  function resetGame() {
+    dist = 0;
+    speed = 0;
+    truckX = 0;
+    steerVel = 0;
+    fuel = 100;
+    mudSplatter = 0;
+    swamps = [];
+    obstacles = [];
+    trees = [];
+    nextSpawnZ = 22;
+    populateWorldUpTo(180);
+    document.getElementById('car-label').textContent = selectedVehicle.name;
+  }
+
+  // Draw pixel vehicle rear view (used both in game and garage cards)
+  function drawVehicleRear(targetCtx, cx, baseY, scale, v, state) {
+    const s = scale;
+    const px = (x, y, w, h, col) => {
+      targetCtx.fillStyle = col;
+      targetCtx.fillRect(
+        Math.round(cx + x * s),
+        Math.round(baseY + y * s),
+        Math.max(1, Math.round(w * s)),
+        Math.max(1, Math.round(h * s))
+      );
+    };
+
+    const bL = state.bounceL || 0;
+    const bR = state.bounceR || 0;
+    const roll = state.roll || 0;
+    const wheelSpin = Math.floor((state.wheelPhase || 0) % 2);
+    const braking = state.braking || false;
+    const lights = state.lights !== undefined ? state.lights : true;
+    const mud = state.mud || 0;
+
+    // Ground shadow
+    px(-25, -3, 50, 4, 'rgba(0,0,0,0.45)');
+
+    // Rear tires (tall & chunky so full undercarriage is visible)
+    const tireW = v.cabinType === 'heavy' ? 11 : 9;
+    const tireH = v.cabinType === 'heavy' ? 18 : 16;
+    const trackX = v.cabinType === 'heavy' ? 15 : 14;
+
+    // Left Tire
+    px(-trackX - tireW, -tireH + bL * 0.4, tireW, tireH, '#161815');
+    px(-trackX - tireW + 1, -tireH + 1 + bL * 0.4, tireW - 2, tireH - 2, '#252923');
+    // Tire treads
+    for (let ty = -tireH + 2 + wheelSpin * 2; ty < -2; ty += 4) {
+      px(-trackX - tireW, ty + bL * 0.4, tireW, 2, '#111310');
+    }
+
+    // Right Tire
+    px(trackX, -tireH + bR * 0.4, tireW, tireH, '#161815');
+    px(trackX + 1, -tireH + 1 + bR * 0.4, tireW - 2, tireH - 2, '#252923');
+    for (let ty = -tireH + 2 + wheelSpin * 2; ty < -2; ty += 4) {
+      px(trackX, ty + bR * 0.4, tireW, 2, '#111310');
+    }
+
+    // Rear solid axle & differential pumpkin (high clearance!)
+    const axleY = -10 + (bL + bR) * 0.25;
+    px(-trackX - 2, axleY, (trackX + 2) * 2, 3, '#2d332b');
+    px(-4, axleY - 2, 8, 7, '#3b4238');
+    px(-2, axleY - 1, 4, 5, '#525c4e'); // diff cover highlight
+
+    // Leaf springs / shocks
+    px(-trackX + 1, axleY - 5, 2, 6, '#6e7a68');
+    px(trackX - 3, axleY - 5, 2, 6, '#6e7a68');
+
+    // Body vertical offset (lifted suspension so full car is visible!)
+    const bodyY = -16 + (bL + bR) * 0.5;
+    targetCtx.save();
+    targetCtx.translate(Math.round(cx), Math.round(baseY + bodyY * s));
+    targetCtx.rotate(roll);
+
+    const bpx = (x, y, w, h, col) => {
+      targetCtx.fillStyle = col;
+      targetCtx.fillRect(
+        Math.round(x * s),
+        Math.round(y * s),
+        Math.max(1, Math.round(w * s)),
+        Math.max(1, Math.round(h * s))
+      );
+    };
+
+    // Mudflaps
+    bpx(-trackX - tireW + 1, 1, tireW - 2, 6, v.trimColor);
+    bpx(trackX + 1, 1, tireW - 2, 6, v.trimColor);
+
+    // Rear Steel Bumper & Tow Hook
+    bpx(-21, -3, 42, 4, v.trimColor);
+    bpx(-19, -2, 38, 1, '#4c5448');
+    bpx(-2, 0, 4, 3, '#b83228'); // red tow hook
+
+    // Taillights
+    const tailCol = braking ? '#ff3b2f' : (lights ? '#b8251c' : '#5e1612');
+    bpx(-20, -6, 4, 3, tailCol);
+    bpx(16, -6, 4, 3, tailCol);
+    if (braking) {
+      bpx(-21, -7, 6, 5, 'rgba(255,60,40,0.45)');
+      bpx(15, -7, 6, 5, 'rgba(255,60,40,0.45)');
+    }
+
+    if (v.cabinType === 'truck' || v.cabinType === 'heavy') {
+      // Cargo Bed / Tailgate
+      const bedW = v.cabinType === 'heavy' ? 40 : 36;
+      const bedH = v.cabinType === 'heavy' ? 16 : 14;
+      bpx(-bedW / 2, -bedH - 3, bedW, bedH, v.bodyColor);
+      // Tailgate top & bottom trim
+      bpx(-bedW / 2, -bedH - 3, bedW, 2, v.bodyLight);
+      bpx(-bedW / 2, -5, bedW, 2, v.bodyShade);
+      // Vertical ribs on tailgate
+      for (let rx = -bedW / 2 + 4; rx <= bedW / 2 - 5; rx += 5) {
+        bpx(rx, -bedH, 2, bedH - 4, v.bodyShade);
+      }
+
+      // Twin vertical exhaust / snorkel stacks behind cab
+      bpx(-14, -bedH - 18, 2, 16, v.trimColor);
+      bpx(12, -bedH - 18, 2, 16, v.trimColor);
+      bpx(-15, -bedH - 19, 3, 2, '#444');
+      bpx(12, -bedH - 19, 3, 2, '#444');
+
+      // Cab Rear Wall & Roof
+      const cabW = v.cabinType === 'heavy' ? 34 : 30;
+      bpx(-cabW / 2, -bedH - 16, cabW, 13, v.bodyColor);
+      bpx(-cabW / 2 + 1, -bedH - 17, cabW - 2, 2, v.bodyLight);
+
+      // Split Rear Cab Windows
+      bpx(-cabW / 2 + 3, -bedH - 14, cabW / 2 - 4, 6, '#1c292b');
+      bpx(1, -bedH - 14, cabW / 2 - 4, 6, '#1c292b');
+      bpx(-cabW / 2 + 4, -bedH - 13, 4, 2, '#5a7d82'); // glass reflection
+      bpx(2, -bedH - 13, 4, 2, '#5a7d82');
+
+      // Side Mirrors
+      bpx(-cabW / 2 - 4, -bedH - 13, 4, 1, v.trimColor);
+      bpx(-cabW / 2 - 5, -bedH - 15, 2, 5, v.trimColor);
+      bpx(cabW / 2, -bedH - 13, 4, 1, v.trimColor);
+      bpx(cabW / 2 + 3, -bedH - 15, 2, 5, v.trimColor);
+
+      // Roof beacon on heavy Ural
+      if (v.cabinType === 'heavy') {
+        bpx(-2, -bedH - 20, 4, 3, '#e88b25');
+      }
+    } else {
+      // SUV (UAZ-469) Rear View
+      bpx(-17, -17, 34, 14, v.bodyColor);
+      bpx(-17, -17, 34, 2, v.bodyLight);
+      bpx(-16, -6, 32, 3, v.bodyShade);
+
+      // Canvas / Hardtop Upper Cabin
+      bpx(-15, -30, 30, 13, v.bodyShade);
+      bpx(-14, -31, 28, 2, v.bodyColor);
+      // Rear window
+      bpx(-10, -28, 20, 7, '#1c292b');
+      bpx(-9, -27, 6, 2, '#5a7d82');
+
+      // Spare Tire mounted on back door!
+      bpx(-6, -18, 12, 12, '#171a16');
+      bpx(-4, -16, 8, 8, v.wheelColor);
+      bpx(-2, -14, 4, 4, '#222');
+
+      // Side mirrors
+      bpx(-19, -25, 4, 1, v.trimColor);
+      bpx(-20, -27, 2, 5, v.trimColor);
+      bpx(15, -25, 4, 1, v.trimColor);
+      bpx(18, -27, 2, 5, v.trimColor);
+    }
+
+    // Mud splatters on tailgate
+    if (mud > 0.05) {
+      targetCtx.fillStyle = 'rgba(64, 46, 28, 0.85)';
+      const dots = Math.floor(mud * 18);
+      for (let i = 0; i < dots; i++) {
+        const mx = ((i * 19) % 30) - 15;
+        const my = -4 - ((i * 11) % 10);
+        bpx(mx, my, 2, 2, 'rgba(58, 41, 24, 0.85)');
+      }
+    }
+
+    targetCtx.restore();
+  }
+
+  // Build Garage Cards
+  function buildGarageUI() {
+    const grid = document.getElementById('car-grid');
+    grid.innerHTML = '';
+    VEHICLES.forEach((v) => {
+      const card = document.createElement('div');
+      card.className = 'car-card' + (v.id === selectedVehicle.id ? ' selected' : '');
+
+      const preview = document.createElement('canvas');
+      preview.width = 140;
+      preview.height = 110;
+      const pctx = preview.getContext('2d');
+      pctx.imageSmoothingEnabled = false;
+      // Ground strip
+      pctx.fillStyle = '#2d3b24';
+      pctx.fillRect(0, 88, 140, 22);
+      drawVehicleRear(pctx, 70, 96, 1.8, v, { lights: true });
+
+      card.appendChild(preview);
+
+      const title = document.createElement('div');
+      title.className = 'car-name';
+      title.textContent = v.name;
+      card.appendChild(title);
+
+      const desc = document.createElement('div');
+      desc.className = 'car-desc';
+      desc.textContent = v.desc;
+      card.appendChild(desc);
+
+      const addStat = (label, val) => {
+        const row = document.createElement('div');
+        row.className = 'stat-row';
+        row.innerHTML = `<span>${label}</span><div class="stat-bar"><div class="stat-fill" style="width:${val}%"></div></div>`;
+        card.appendChild(row);
+      };
+      addStat('СКОРОСТЬ', v.stats.speed);
+      addStat('ТЯГА 4x4', v.stats.power);
+      addStat('БОЛОТО', v.stats.swamp);
+
+      card.addEventListener('click', () => {
+        initAudio();
+        selectedVehicle = v;
+        playSfx('gear');
+        buildGarageUI();
+      });
+
+      grid.appendChild(card);
+    });
+  }
+
+  document.getElementById('start-drive-btn').addEventListener('click', () => {
+    initAudio();
+    garageModal.style.display = 'none';
+    resetGame();
+  });
+
+  // Main Update Loop
+  let lastTime = performance.now();
+
+  function update(dt) {
+    if (garageModal.style.display !== 'none') return;
+
+    if (bannerTimer > 0) {
+      bannerTimer -= dt;
+      if (bannerTimer <= 0) {
+        document.getElementById('status-banner').style.display = 'none';
+      }
+    }
+
+    const v = selectedVehicle;
+
+    // Check if inside a swamp
+    inSwamp = false;
+    for (const s of swamps) {
+      if (dist >= s.zStart && dist <= s.zEnd) {
+        if (Math.abs(truckX - s.laneOffset) < s.width) {
+          inSwamp = true;
+          break;
+        }
+      }
+    }
+
+    // Acceleration & Braking
+    const gearMult = lowGear ? 0.56 : 1.0;
+    const torqueMult = lowGear ? 1.55 : 0.95;
+    let maxSpd = v.topSpeed * gearMult;
+
+    if (inSwamp) {
+      const swampFactor = lowGear ? v.swampGrip : v.swampGrip * 0.42;
+      maxSpd *= swampFactor;
+      if (!lowGear && speed > 8 && bannerTimer <= 0) {
+        showBanner('ТРЯСИНА! ВКЛЮЧИТЕ ПОНИЖЕННУЮ [G]', 1.2);
+      }
+    }
+
+    if (fuel <= 0) {
+      maxSpd = 0;
+      if (bannerTimer <= 0) showBanner('КОНЧИЛОСЬ ТОПЛИВО! НАЖМИТЕ СБРОС [R]', 2.0);
+    }
+
+    if (keys.up && fuel > 0) {
+      const accel = v.power * torqueMult * (inSwamp ? 0.55 : 1.0);
+      speed += accel * dt;
+      fuel = Math.max(0, fuel - (lowGear ? 1.35 : 0.95) * dt);
+    } else if (keys.down) {
+      if (speed > 1) {
+        speed -= 65 * dt;
+      } else if (fuel > 0) {
+        speed -= 24 * dt; // reverse
+        fuel = Math.max(0, fuel - 0.8 * dt);
+      }
+    } else {
+      // Rolling resistance
+      const drag = inSwamp ? 28 : 11;
+      if (speed > 0) speed = Math.max(0, speed - drag * dt);
+      else if (speed < 0) speed = Math.min(0, speed + drag * dt);
+    }
+
+    speed = Math.max(-14, Math.min(maxSpd, speed));
+
+    // Advance distance (speed in km/h -> m/s * visual scale)
+    const mps = (speed / 3.6) * 1.45;
+    dist = Math.max(0, dist + mps * dt);
+    wheelPhase += mps * dt * 2.2;
+
+    populateWorldUpTo(dist + 180);
+
+    // Steering
+    const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const speedSteerFactor = Math.min(1, Math.abs(speed) / 10 + 0.25);
+    steerVel += steerInput * 3.8 * speedSteerFactor * dt;
+    steerVel *= Math.pow(0.04, dt);
+    truckX += steerVel * dt;
+
+    // Keep within roadside bounds
+    if (truckX < -1.35) { truckX = -1.35; steerVel = 0; }
+    if (truckX > 1.35) { truckX = 1.35; steerVel = 0; }
+
+    // Suspension & Swamp sinking
+    const sink = inSwamp ? 2.4 : 0;
+    const roadRippleL = Math.sin(dist * 1.7) * (Math.abs(speed) * 0.025);
+    const roadRippleR = Math.cos(dist * 1.9) * (Math.abs(speed) * 0.025);
+    bodyBounceL += ((roadRippleL + sink) - bodyBounceL) * Math.min(1, dt * 14);
+    bodyBounceR += ((roadRippleR + sink) - bodyBounceR) * Math.min(1, dt * 14);
+    bodyRoll += (-steerVel * 0.14 + (bodyBounceR - bodyBounceL) * 0.04 - bodyRoll) * Math.min(1, dt * 10);
+
+    if (inSwamp && Math.abs(speed) > 1.5) {
+      mudSplatter = Math.min(1, mudSplatter + dt * 0.35);
+      mudSoundTimer -= dt;
+      if (mudSoundTimer <= 0) {
+        playSfx('mud');
+        mudSoundTimer = 0.28;
+      }
+    }
+
+    // Check Obstacles (Rocks & Fuel)
+    for (const o of obstacles) {
+      if (!o.hit && Math.abs(o.z - dist) < 1.3) {
+        if (Math.abs(o.x - truckX) < o.radius + 0.36) {
+          o.hit = true;
+          if (o.type === 'rock') {
+            playSfx('rock');
+            if (Math.abs(speed) > 22) {
+              speed *= 0.32;
+              bodyBounceL -= 4.5;
+              bodyBounceR -= 3.5;
+              showBanner('УДАР О ВАЛУН! ПЕРЕЕЗЖАЙТЕ МЕДЛЕННЕЕ', 1.5);
+            } else {
+              // Crawling slowly over rock
+              speed *= 0.72;
+              if (o.x < truckX) bodyBounceL -= 3.2;
+              else bodyBounceR -= 3.2;
+            }
+          } else if (o.type === 'fuel') {
+            fuel = Math.min(100, fuel + 42);
+            playSfx('fuel');
+            showBanner('+42% ТОПЛИВА!', 1.2);
+          }
+        }
+      }
+    }
+
+    // Update Tractor Engine Audio
+    if (audioCtx && engineGain && soundEnabled) {
+      const absSpd = Math.abs(speed);
+      const load = (keys.up || keys.down) ? 1 : 0;
+      const rpm = 18 + absSpd * (lowGear ? 1.15 : 0.75) + load * 9;
+      engineOsc1.frequency.setTargetAtTime(rpm, audioCtx.currentTime, 0.06);
+      engineOsc2.frequency.setTargetAtTime(rpm * 0.5, audioCtx.currentTime, 0.06);
+      lfoOsc.frequency.setTargetAtTime(6 + absSpd * 0.35 + load * 4, audioCtx.currentTime, 0.06);
+      engineGain.gain.setTargetAtTime(0.055 + load * 0.035, audioCtx.currentTime, 0.08);
+    }
+
+    // Update HUD
+    document.getElementById('dist-val').textContent = Math.floor(dist);
+    document.getElementById('spd-val').textContent = Math.abs(Math.round(speed));
+    const fb = document.getElementById('fuel-bar');
+    fb.style.width = fuel + '%';
+    fb.style.background = fuel > 30 ? '#58b847' : '#d9483b';
+  }
+
+  // Perspective Projection Helper
+  // zRel: distance ahead of camera (0 = near bottom, 120 = horizon)
+  function project(zRel, xWorld, horizonY) {
+    const camZ = 8;
+    const scale = camZ / (zRel + camZ);
+    const screenY = horizonY + (H - horizonY) * scale;
+    const curveShift = (roadCurveAt(dist + zRel) - roadCurveAt(dist)) * (1 - scale) * W * 0.32;
+    const playerShift = -truckX * scale * W * 0.28;
+    const roadHalfW = scale * W * 0.42;
+    const screenX = W * 0.5 + curveShift + playerShift + xWorld * roadHalfW;
+    return { x: screenX, y: screenY, scale, roadHalfW };
+  }
+
+  function render() {
+    const horizonY = Math.round(H * 0.36);
+
+    // Sky
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, '#5c8299');
+    skyGrad.addColorStop(1, '#a9c7c4');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, horizonY);
+
+    // Distant Forest Silhouette on Horizon
+    ctx.fillStyle = '#2d4229';
+    for (let x = 0; x < W; x += 6) {
+      const h = 6 + Math.abs(Math.sin(x * 0.09 + roadCurveAt(dist) * 2)) * 10;
+      ctx.fillRect(x, horizonY - h, 6, h);
+    }
+
+    // Ground & Road Scanlines (from horizon to bottom)
+    const strips = H - horizonY;
+    for (let i = 0; i < strips; i++) {
+      const sy = horizonY + i;
+      const t = (i + 1) / strips; // 0 at horizon -> 1 at bottom
+      const zRel = (8 / t) - 8;
+      const zWorld = dist + zRel;
+
+      // Alternating grass bands for motion sensation
+      const band = Math.floor(zWorld * 0.45) % 2 === 0;
+      ctx.fillStyle = band ? '#3c542c' : '#334725';
+      ctx.fillRect(0, sy, W, 1);
+
+      // Road surface
+      const pCenter = project(zRel, 0, horizonY);
+      const rw = pCenter.roadHalfW;
+      ctx.fillStyle = band ? '#5e4c36' : '#54432f';
+      ctx.fillRect(Math.round(pCenter.x - rw), sy, Math.round(rw * 2), 1);
+
+      // Tire ruts
+      ctx.fillStyle = '#403222';
+      const rutW = Math.max(1, Math.round(rw * 0.16));
+      ctx.fillRect(Math.round(pCenter.x - rw * 0.48), sy, rutW, 1);
+      ctx.fillRect(Math.round(pCenter.x + rw * 0.32), sy, rutW, 1);
+
+      // Swamps rendered directly in perspective scanlines!
+      for (const s of swamps) {
+        if (zWorld >= s.zStart && zWorld <= s.zEnd) {
+          const sx = pCenter.x + s.laneOffset * rw;
+          const sw = s.width * rw;
+          ctx.fillStyle = band ? '#2b3822' : '#232e1b';
+          ctx.fillRect(Math.round(sx - sw), sy, Math.round(sw * 2), 1);
+          // Duckweed / murky water glints
+          if ((Math.floor(zWorld * 3 + i) % 7) === 0) {
+            ctx.fillStyle = '#536e38';
+            ctx.fillRect(Math.round(sx - sw * 0.6), sy, Math.max(2, Math.round(sw * 0.4)), 1);
+          }
+        }
+      }
+    }
+
+    // Collect & Sort 3D Sprites (Trees, Rocks, Fuel) back-to-front
+    const renderList = [];
+    for (const tr of trees) {
+      const zRel = tr.z - dist;
+      if (zRel > -2 && zRel < 110) {
+        renderList.push({ zRel, kind: 'tree', data: tr });
+      }
+    }
+    for (const ob of obstacles) {
+      if (ob.hit && ob.type === 'fuel') continue;
+      const zRel = ob.z - dist;
+      if (zRel > -1 && zRel < 110) {
+        renderList.push({ zRel, kind: ob.type, data: ob });
+      }
+    }
+    renderList.sort((a, b) => b.zRel - a.zRel);
+
+    for (const item of renderList) {
+      if (item.kind === 'tree') {
+        const tr = item.data;
+        const p = project(item.zRel, tr.side * tr.xOff, horizonY);
+        const sc = p.scale * tr.scale * 2.4;
+        if (sc < 0.08) continue;
+        // Trunk
+        ctx.fillStyle = '#3b2818';
+        ctx.fillRect(Math.round(p.x - 2 * sc), Math.round(p.y - 14 * sc), Math.max(1, Math.round(4 * sc)), Math.max(1, Math.round(14 * sc)));
+        // Pine tiers
+        ctx.fillStyle = '#1e3319';
+        ctx.fillRect(Math.round(p.x - 10 * sc), Math.round(p.y - 22 * sc), Math.max(2, Math.round(20 * sc)), Math.max(2, Math.round(10 * sc)));
+        ctx.fillStyle = '#284221';
+        ctx.fillRect(Math.round(p.x - 7 * sc), Math.round(p.y - 30 * sc), Math.max(2, Math.round(14 * sc)), Math.max(2, Math.round(10 * sc)));
+        ctx.fillStyle = '#33542a';
+        ctx.fillRect(Math.round(p.x - 4 * sc), Math.round(p.y - 37 * sc), Math.max(1, Math.round(8 * sc)), Math.max(1, Math.round(9 * sc)));
+      } else if (item.kind === 'rock') {
+        const ob = item.data;
+        const p = project(item.zRel, ob.x, horizonY);
+        const rw = Math.max(3, Math.round(ob.radius * p.roadHalfW * 1.4));
+        const rh = Math.max(2, Math.round(rw * 0.65));
+        ctx.fillStyle = '#4a4e4d';
+        ctx.fillRect(Math.round(p.x - rw), Math.round(p.y - rh), rw * 2, rh);
+        ctx.fillStyle = '#747a78';
+        ctx.fillRect(Math.round(p.x - rw * 0.8), Math.round(p.y - rh), Math.round(rw * 1.4), Math.max(1, Math.round(rh * 0.45)));
+      } else if (item.kind === 'fuel') {
+        const ob = item.data;
+        const p = project(item.zRel, ob.x, horizonY);
+        const s = Math.max(2, Math.round(p.scale * 16));
+        ctx.fillStyle = '#c93228';
+        ctx.fillRect(Math.round(p.x - s * 0.5), Math.round(p.y - s * 1.2), s, Math.round(s * 1.2));
+        ctx.fillStyle = '#f2c94c';
+        ctx.fillRect(Math.round(p.x - s * 0.2), Math.round(p.y - s * 1.4), Math.max(1, Math.round(s * 0.4)), Math.max(1, Math.round(s * 0.25)));
+      }
+    }
+
+    // Player Vehicle positioned higher up so the entire truck & tires are visible above touch controls!
+    const truckScreenX = Math.round(W * 0.5);
+    const truckBaseY = Math.round(H * 0.77);
+
+    // Headlight cones projecting forward onto the track
+    if (lightsOn) {
+      ctx.fillStyle = 'rgba(255, 245, 190, 0.13)';
+      ctx.beginPath();
+      ctx.moveTo(truckScreenX - 18, truckBaseY - 12);
+      ctx.lineTo(truckScreenX - 42, horizonY + 18);
+      ctx.lineTo(truckScreenX + 42, horizonY + 18);
+      ctx.lineTo(truckScreenX + 18, truckBaseY - 12);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawVehicleRear(ctx, truckScreenX, truckBaseY, 1.35, selectedVehicle, {
+      bounceL: bodyBounceL,
+      bounceR: bodyBounceR,
+      roll: bodyRoll,
+      wheelPhase,
+      braking: keys.down,
+      lights: lightsOn,
+      mud: mudSplatter
+    });
+
+    // Mud / Exhaust particles behind tires
+    if (Math.abs(speed) > 3) {
+      const pCol = inSwamp ? '#2e2214' : '#5e4931';
+      ctx.fillStyle = pCol;
+      for (let i = 0; i < 4; i++) {
+        const px = truckScreenX + (i < 2 ? -18 : 18) + (Math.random() - 0.5) * 8;
+        const py = truckBaseY - 2 + Math.random() * 5;
+        ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
+      }
+    }
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  buildGarageUI();
+  resetGame();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
